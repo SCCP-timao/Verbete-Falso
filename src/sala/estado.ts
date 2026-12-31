@@ -48,7 +48,6 @@ function checar<T>(resultado: Resultado<T>): T {
   return resultado.data as T;
 }
 
-// Busca tudo o que as telas precisam. Os filtros de quem vê o quê ficam no RLS.
 export async function carregarEstado(salaId: string): Promise<Estado> {
   await garantirSessao();
   const { data: sessao } = await supabase.auth.getSession();
@@ -71,10 +70,7 @@ export async function carregarEstado(salaId: string): Promise<Estado> {
   let palavra: Estado["palavra"] = null;
   if (rodada) {
     definicoes = checar<Definicao[]>(
-      await supabase
-        .from("definicoes")
-        .select("id,rodada_id,tipo,autor_id,texto,acerto_direto")
-        .eq("rodada_id", rodada.id)
+      await supabase.from("definicoes").select("id,rodada_id,tipo,autor_id,texto,acerto_direto").eq("rodada_id", rodada.id)
     );
     votos = checar<Voto[]>(
       await supabase.from("votos").select("rodada_id,votante_id,definicao_id").eq("rodada_id", rodada.id)
@@ -84,51 +80,60 @@ export async function carregarEstado(salaId: string): Promise<Estado> {
 
   const meuId = jogadores.find((j) => j.auth_uid === meuUid)?.id ?? null;
   return {
-    sala,
-    jogadores,
-    rodadas,
-    rodada,
-    definicoes,
-    votos,
-    pontos,
-    palavra,
-    meuId,
+    sala, jogadores, rodadas, rodada, definicoes, votos, pontos, palavra, meuId,
     souHost: sala.host_uid === meuUid,
   };
 }
 
-// Mantém o estado atualizado: recarrega sempre que o Realtime avisa uma mudança relevante.
+// Realtime é complementado por polling: mudanças de fase e palavra chegam mesmo
+// quando a publicação Realtime/RLS não entrega um evento ao cliente.
 export function useEstado(salaId: string) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
-    const atualizar = () => {
-      carregarEstado(salaId)
-        .then((e) => {
-          if (!ativo) return;
-          setEstado(e);
+    let carregando = false;
+    let atualizarNovamente = false;
+
+    const atualizar = async () => {
+      if (carregando) {
+        atualizarNovamente = true;
+        return;
+      }
+      carregando = true;
+      try {
+        const novoEstado = await carregarEstado(salaId);
+        if (ativo) {
+          setEstado(novoEstado);
           setErro(null);
-        })
-        .catch((e: Error) => {
-          if (ativo) setErro(e.message);
-        });
+        }
+      } catch (e) {
+        if (ativo) setErro(e instanceof Error ? e.message : "Falha ao atualizar a sala.");
+      } finally {
+        carregando = false;
+        if (ativo && atualizarNovamente) {
+          atualizarNovamente = false;
+          void atualizar();
+        }
+      }
     };
 
-    atualizar();
+    void atualizar();
+    const intervalo = setInterval(() => void atualizar(), 2000);
     const canal = supabase
       .channel(`sala-${salaId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "salas", filter: `id=eq.${salaId}` }, atualizar)
-      .on("postgres_changes", { event: "*", schema: "public", table: "jogadores", filter: `sala_id=eq.${salaId}` }, atualizar)
-      .on("postgres_changes", { event: "*", schema: "public", table: "rodadas", filter: `sala_id=eq.${salaId}` }, atualizar)
-      .on("postgres_changes", { event: "*", schema: "public", table: "definicoes" }, atualizar)
-      .on("postgres_changes", { event: "*", schema: "public", table: "votos" }, atualizar)
+      .on("postgres_changes", { event: "*", schema: "public", table: "salas", filter: `id=eq.${salaId}` }, () => void atualizar())
+      .on("postgres_changes", { event: "*", schema: "public", table: "jogadores", filter: `sala_id=eq.${salaId}` }, () => void atualizar())
+      .on("postgres_changes", { event: "*", schema: "public", table: "rodadas", filter: `sala_id=eq.${salaId}` }, () => void atualizar())
+      .on("postgres_changes", { event: "*", schema: "public", table: "definicoes" }, () => void atualizar())
+      .on("postgres_changes", { event: "*", schema: "public", table: "votos" }, () => void atualizar())
       .subscribe();
 
     return () => {
       ativo = false;
-      supabase.removeChannel(canal);
+      clearInterval(intervalo);
+      void supabase.removeChannel(canal);
     };
   }, [salaId]);
 
