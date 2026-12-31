@@ -1,87 +1,191 @@
-import { useEffect, useState } from "react";
-import { useSala } from "../sala/estado";
-import { enviarDefinicao, encerrarEscrita } from "../sala/api";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { encerrarEscrita, enviarDefinicao } from "../sala/api";
+import { Estado } from "../sala/estado";
+import { cores, fontes } from "../tema";
+import {
+  Botao,
+  Carta,
+  Mensagem,
+  Tela,
+  useAcao,
+  useSegundosRestantes,
+} from "./componentes";
 
-export function Escrita() {
-  const { estado } = useSala();
-  const [definicao, setDefinicao] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState("");
+export default function Escrita({ estado }: { estado: Estado }) {
+  const rodada = estado.rodada;
+  const [texto, setTexto] = useState("");
+  const { ocupado, erro, executar } = useAcao();
+  const encerramentoDisparado = useRef<string | null>(null);
 
-  const meuJogador = estado.jogadores.find(
-    (jogador) => jogador.id === estado.meuJogadorId
+  const segundos = useSegundosRestantes(rodada?.prazo_escrita ?? null);
+
+  const jaEnviei = estado.definicoes.some(
+    (d) => d.autor_id === estado.meuId
   );
-
-  const minhaDefinicao = estado.definicoes.find(
-    (item) => item.jogador_id === estado.meuJogadorId
-  );
-
-  const jaEnviei = Boolean(minhaDefinicao);
-  const prazoEncerrado =
-    estado.rodada?.prazo &&
-    new Date(estado.rodada.prazo).getTime() <= Date.now();
 
   useEffect(() => {
-    if (prazoEncerrado && estado.rodada?.fase === "escrita") {
-      encerrarEscrita().catch(console.error);
+    if (
+      rodada &&
+      rodada.fase === "escrita" &&
+      segundos === 0 &&
+      encerramentoDisparado.current !== rodada.id
+    ) {
+      encerramentoDisparado.current = rodada.id;
+      void encerrarEscrita(rodada.id).catch(console.error);
     }
-  }, [prazoEncerrado, estado.rodada?.fase]);
+  }, [rodada, segundos]);
+
+  if (!rodada) return null;
 
   async function enviar() {
-    if (!definicao.trim() || enviando) return;
+    if (!texto.trim() || ocupado || jaEnviei) return;
 
-    setEnviando(true);
-    setErro("");
-
-    try {
-      await enviarDefinicao(definicao.trim());
-      setDefinicao("");
-    } catch (error) {
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível enviar a definição."
-      );
-    } finally {
-      setEnviando(false);
-    }
+    await executar(async () => {
+      await enviarDefinicao(rodada.id, texto.trim());
+      setTexto("");
+    });
   }
 
-  if (!estado.rodada) return null;
-
   return (
-    <main className="tela">
-      <h1>Escreva uma definição</h1>
+    <Tela>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.conteudo}>
+          <Text style={styles.rotulo}>RODADA {rodada.numero}</Text>
 
-      <p>
-        Escreva uma definição para a palavra secreta. Os outros jogadores
-        tentarão descobrir qual é a verdadeira.
-      </p>
+          <Text style={styles.titulo}>Qual é o significado?</Text>
 
-      {jaEnviei ? (
-        <section>
-          <h2>Definição enviada</h2>
-          <p>Aguarde os outros jogadores terminarem.</p>
-        </section>
-      ) : (
-        <section>
-          <textarea
-            value={definicao}
-            onChange={(event) => setDefinicao(event.target.value)}
-            placeholder="Digite sua definição..."
-            disabled={enviando || prazoEncerrado}
-          />
+          <Carta>
+            <Text style={styles.palavra}>
+              {estado.palavra?.palavra ?? "Carregando palavra..."}
+            </Text>
+            <Text style={styles.classe}>
+              {estado.palavra?.classe ?? ""}
+            </Text>
+          </Carta>
 
-          <button
-            onClick={enviar}
-            disabled={!definicao.trim() || enviando || Boolean(prazoEncerrado)}
-          >
-            {enviando ? "Enviando..." : "Enviar definição"}
-          </button>
+          <Text style={styles.instrucao}>
+            Escreva uma definição convincente. Os outros jogadores tentarão
+            descobrir qual é a verdadeira.
+          </Text>
 
-          {erro && <p role="alert">{erro}</p>}
-        </section>
-      )}
-    </main>
+          <Text style={styles.tempo}>
+            {segundos === null
+              ? " "
+              : `Tempo restante: ${segundos}s`}
+          </Text>
+
+          {jaEnviei ? (
+            <Carta>
+              <Text style={styles.confirmacao}>Definição enviada.</Text>
+              <Text style={styles.instrucao}>
+                Aguarde os outros jogadores.
+              </Text>
+            </Carta>
+          ) : (
+            <View style={styles.formulario}>
+              <TextInput
+                value={texto}
+                onChangeText={setTexto}
+                placeholder="Escreva sua definição..."
+                placeholderTextColor={cores.tintaSuave}
+                multiline
+                maxLength={200}
+                editable={!ocupado && segundos !== 0}
+                textAlignVertical="top"
+                style={styles.input}
+              />
+
+              <Text style={styles.contador}>
+                {texto.length}/200 caracteres
+              </Text>
+
+              <Botao
+                texto={ocupado ? "Enviando..." : "Enviar definição"}
+                onPress={enviar}
+                desabilitado={
+                  ocupado || !texto.trim() || segundos === 0
+                }
+                variante="ouro"
+              />
+            </View>
+          )}
+
+          {erro && <Mensagem texto={erro} erro />}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Tela>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  conteudo: { gap: 18, paddingBottom: 24 },
+  rotulo: {
+    fontFamily: fontes.destaque,
+    fontSize: 13,
+    color: cores.ouro,
+  },
+  titulo: {
+    fontFamily: fontes.titulo,
+    fontSize: 30,
+    color: cores.textoClaro,
+  },
+  palavra: {
+    fontFamily: fontes.titulo,
+    fontSize: 32,
+    color: cores.tinta,
+    textAlign: "center",
+  },
+  classe: {
+    fontFamily: fontes.corpo,
+    fontSize: 14,
+    color: cores.tintaSuave,
+    textAlign: "center",
+  },
+  instrucao: {
+    fontFamily: fontes.corpo,
+    fontSize: 15,
+    color: cores.textoApoio,
+  },
+  tempo: {
+    fontFamily: fontes.destaque,
+    fontSize: 16,
+    color: cores.ouro,
+    textAlign: "center",
+  },
+  formulario: { gap: 10 },
+  input: {
+    minHeight: 130,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: cores.papelBorda,
+    backgroundColor: "#FFFBF0",
+    color: cores.tinta,
+    fontFamily: fontes.corpo,
+    fontSize: 16,
+    padding: 14,
+  },
+  contador: {
+    fontFamily: fontes.corpo,
+    fontSize: 12,
+    color: cores.textoApoio,
+    textAlign: "right",
+  },
+  confirmacao: {
+    fontFamily: fontes.titulo,
+    fontSize: 21,
+    color: cores.tinta,
+  },
+});
