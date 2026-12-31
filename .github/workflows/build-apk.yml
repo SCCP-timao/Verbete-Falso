@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Se um commit novo chega enquanto o anterior ainda roda, cancela o antigo.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar secrets do Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_CHAVE: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ]; then
+            echo "::error::O secret EXPO_PUBLIC_SUPABASE_URL não chegou ao workflow. Confira o nome e se ele está em Repository secrets."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_CHAVE" ]; then
+            echo "::error::O secret EXPO_PUBLIC_SUPABASE_ANON_KEY não chegou ao workflow. Confira o nome e se ele está em Repository secrets."
+            exit 1
+          fi
+          echo "Secrets recebidos."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Testar o banco (migrações e regras de acesso)
+        run: npm run test:db
+
+      - name: Gerar projeto Android nativo
+        run: npx expo prebuild --platform android --no-install
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Compilar APK de release
+        working-directory: android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verbete-falso-apk
+          path: android/app/build/outputs/apk/release/*.apk

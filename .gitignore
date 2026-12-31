@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+android/
+ios/
+*.keystore
+*.jks
+.env
+.env.*
+
+# Saída do build web (Vercel gera a cada deploy)
+dist/

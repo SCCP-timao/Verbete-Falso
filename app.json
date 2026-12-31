@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Verbete Falso",
+    "slug": "verbete-falso",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.exemplo.verbetefalso",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "kotlinVersion": "1.9.25"
+          }
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Verbete Falso",
+      "shortName": "Verbete Falso",
+      "backgroundColor": "#1C4636",
+      "themeColor": "#1C4636"
+    }
+  }
+}

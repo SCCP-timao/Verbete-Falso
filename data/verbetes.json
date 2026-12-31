@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "palavra": "Almotolia",
+    "classe": "substantivo feminino",
+    "definicao_real": "Vasilha de bico comprido usada para pôr óleo em peças e mecanismos.",
+    "definicao_falsa_sistema": "Instrumento de sopro antigo feito de madeira usado em festas rurais.",
+    "palavras_chave": ["vasilha", "recipiente", "óleo", "azeite", "bico"]
+  },
+  {
+    "id": 2,
+    "palavra": "Barafustar",
+    "classe": "verbo intransitivo",
+    "definicao_real": "Entrar de repente e com ímpeto em algum lugar; agitar-se ou debater-se.",
+    "definicao_falsa_sistema": "Ato de amarrar fardos de feno com cordas trançadas.",
+    "palavras_chave": ["entrar", "ímpeto", "agitar", "debater", "invadir"]
+  }
+]
