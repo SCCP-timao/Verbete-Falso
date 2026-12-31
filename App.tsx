@@ -6,8 +6,6 @@ import { Fraunces_800ExtraBold } from "@expo-google-fonts/fraunces";
 import { Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import { variaveisFaltando } from "./src/config";
 import { cores } from "./src/tema";
-import Inicio from "./src/telas/Inicio";
-import Sala from "./src/telas/Sala";
 
 type SalaAtual = { id: string; codigo: string } | null;
 
@@ -30,13 +28,17 @@ export default function App() {
     return <TelaConfiguracao faltando={faltando} />;
   }
 
+  // Carregadas só aqui: as telas importam o cliente do Supabase, que exige a configuração.
+  const Inicio = require("./src/telas/Inicio").default;
+  const Sala = require("./src/telas/Sala").default;
+
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" backgroundColor={cores.feltro} />
       {salaAtual ? (
         <Sala salaId={salaAtual.id} onSair={() => setSalaAtual(null)} />
       ) : (
-        <Inicio onEntrou={(id, codigo) => setSalaAtual({ id, codigo })} />
+        <Inicio onEntrou={(id: string, codigo: string) => setSalaAtual({ id, codigo })} />
       )}
     </SafeAreaProvider>
   );
