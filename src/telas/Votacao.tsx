@@ -1,91 +1,180 @@
-import { useState } from "react";
+import React, { useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { votar } from "../sala/api";
-import { useSala } from "../sala/estado";
+import { Estado } from "../sala/estado";
+import { cores, fontes } from "../tema";
+import {
+  Botao,
+  Carta,
+  Mensagem,
+  Tela,
+  useAcao,
+} from "./componentes";
 
-export function Votacao() {
-  const { estado } = useSala();
-  const [votoSelecionado, setVotoSelecionado] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState("");
+export default function Votacao({ estado }: { estado: Estado }) {
+  const [selecionada, setSelecionada] = useState<string | null>(null);
+  const { ocupado, erro, executar } = useAcao();
 
-  const meuVoto = estado.votos.find(
-    (item) => item.jogador_id === estado.meuJogadorId
+  const rodada = estado.rodada;
+
+  const jaVotei = estado.votos.some(
+    (v) => v.votante_id === estado.meuId
   );
 
   const opcoes = estado.definicoes.filter(
-    (item) => !item.acerto_direto
+    (d) =>
+      !d.acerto_direto &&
+      d.autor_id !== estado.meuId
   );
+
+  if (!rodada) return null;
 
   async function confirmarVoto() {
-    if (!votoSelecionado || enviando || meuVoto) return;
+    if (!selecionada || ocupado || jaVotei) return;
 
-    setEnviando(true);
-    setErro("");
-
-    try {
-      await votar(votoSelecionado);
-    } catch (error) {
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível registrar seu voto."
-      );
-    } finally {
-      setEnviando(false);
-    }
+    await executar(() => votar(selecionada));
   }
 
-  if (!estado.rodada) return null;
-
   return (
-    <main className="tela">
-      <h1>Hora de votar</h1>
+    <Tela>
+      <ScrollView contentContainerStyle={styles.conteudo}>
+        <Text style={styles.rotulo}>RODADA {rodada.numero}</Text>
 
-      <p>Escolha a definição que acredita ser a verdadeira.</p>
+        <Text style={styles.titulo}>Qual definição é verdadeira?</Text>
 
-      {meuVoto ? (
-        <section>
-          <h2>Voto registrado</h2>
-          <p>Aguarde os outros jogadores.</p>
-        </section>
-      ) : (
-        <section>
-          {opcoes.map((opcao) => {
-            const autor = estado.jogadores.find(
-              (jogador) => jogador.id === opcao.jogador_id
-            );
+        <Text style={styles.instrucao}>
+          Escolha a definição que corresponde ao significado real da palavra.
+        </Text>
 
-            return (
-              <label
-                key={opcao.id}
-                className="opcao-voto"
-              >
-                <input
-                  type="radio"
-                  name="voto"
-                  value={opcao.id}
-                  checked={votoSelecionado === opcao.id}
-                  onChange={() => setVotoSelecionado(opcao.id)}
-                  disabled={enviando}
-                />
+        {jaVotei ? (
+          <Carta>
+            <Text style={styles.confirmacao}>Voto registrado.</Text>
+            <Text style={styles.instrucao}>
+              Aguarde os outros jogadores.
+            </Text>
+          </Carta>
+        ) : (
+          <>
+            {opcoes.map((opcao, indice) => {
+              const ativa = selecionada === opcao.id;
 
-                <span>{opcao.texto}</span>
+              return (
+                <Pressable
+                  key={opcao.id}
+                  onPress={() => setSelecionada(opcao.id)}
+                  disabled={ocupado}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: ativa }}
+                >
+                  <View
+                    style={[
+                      styles.opcao,
+                      ativa && styles.opcaoSelecionada,
+                    ]}
+                  >
+                    <View style={styles.cabecalhoOpcao}>
+                      <View
+                        style={[
+                          styles.indicador,
+                          ativa && styles.indicadorAtivo,
+                        ]}
+                      />
+                      <Text style={styles.numero}>
+                        DEFINIÇÃO {indice + 1}
+                      </Text>
+                    </View>
 
-                {autor && <small> — {autor.nome}</small>}
-              </label>
-            );
-          })}
+                    <Text style={styles.textoOpcao}>
+                      {opcao.texto}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
 
-          <button
-            onClick={confirmarVoto}
-            disabled={!votoSelecionado || enviando}
-          >
-            {enviando ? "Registrando..." : "Confirmar voto"}
-          </button>
+            {opcoes.length === 0 && (
+              <Mensagem texto="Não há definições disponíveis para votação." erro />
+            )}
 
-          {erro && <p role="alert">{erro}</p>}
-        </section>
-      )}
-    </main>
+            <Botao
+              texto={ocupado ? "Registrando voto..." : "Confirmar voto"}
+              onPress={confirmarVoto}
+              desabilitado={!selecionada || ocupado || opcoes.length === 0}
+              variante="ouro"
+            />
+          </>
+        )}
+
+        {erro && <Mensagem texto={erro} erro />}
+      </ScrollView>
+    </Tela>
   );
 }
+
+const styles = StyleSheet.create({
+  conteudo: { gap: 16, paddingBottom: 24 },
+  rotulo: {
+    fontFamily: fontes.destaque,
+    fontSize: 13,
+    color: cores.ouro,
+  },
+  titulo: {
+    fontFamily: fontes.titulo,
+    fontSize: 29,
+    color: cores.textoClaro,
+  },
+  instrucao: {
+    fontFamily: fontes.corpo,
+    fontSize: 15,
+    color: cores.textoApoio,
+  },
+  opcao: {
+    backgroundColor: cores.papel,
+    borderWidth: 2,
+    borderColor: cores.papelBorda,
+    borderRadius: 12,
+    padding: 16,
+    gap: 12,
+  },
+  opcaoSelecionada: {
+    borderColor: cores.ouro,
+    backgroundColor: "#FFF5D9",
+  },
+  cabecalhoOpcao: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  indicador: {
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: cores.tintaSuave,
+  },
+  indicadorAtivo: {
+    backgroundColor: cores.ouro,
+    borderColor: cores.ouroSombra,
+  },
+  numero: {
+    fontFamily: fontes.destaque,
+    fontSize: 12,
+    color: cores.tintaSuave,
+  },
+  textoOpcao: {
+    fontFamily: fontes.corpo,
+    fontSize: 16,
+    color: cores.tinta,
+  },
+  confirmacao: {
+    fontFamily: fontes.titulo,
+    fontSize: 21,
+    color: cores.tinta,
+  },
+});
