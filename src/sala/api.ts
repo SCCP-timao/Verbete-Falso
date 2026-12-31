@@ -1,5 +1,4 @@
-// Chamadas às funções do banco. Os nomes e parâmetros batem com supabase/migrations/0003_funcoes.sql.
-// Erros do banco chegam com a mensagem em português, então são repassados como estão.
+// Chamadas às funções do banco. Os nomes e parâmetros batem com as migrations do Supabase.
 import { garantirSessao, supabase } from "./cliente";
 
 async function chamar<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -12,9 +11,7 @@ async function chamar<T>(fn: string, args: Record<string, unknown>): Promise<T> 
 export type SalaCriada = { salaId: string; codigo: string };
 
 export async function criarSala(nome: string): Promise<SalaCriada> {
-  const linhas = await chamar<{ id_sala: string; codigo_sala: string }[]>("criar_sala", {
-    p_nome: nome,
-  });
+  const linhas = await chamar<{ id_sala: string; codigo_sala: string }[]>("criar_sala", { p_nome: nome });
   return { salaId: linhas[0].id_sala, codigo: linhas[0].codigo_sala };
 }
 
@@ -28,9 +25,9 @@ export function iniciarPartida(salaId: string): Promise<void> {
 
 export async function palavraDaRodada(rodadaId: string): Promise<{ palavra: string; classe: string }> {
   const linhas = await chamar<{ palavra_rodada: string; classe_rodada: string }[]>(
-    "palavra_da_rodada",
-    { p_rodada: rodadaId }
+    "palavra_da_rodada", { p_rodada: rodadaId }
   );
+  if (!linhas?.length) throw new Error("Não foi encontrada a palavra desta rodada.");
   return { palavra: linhas[0].palavra_rodada, classe: linhas[0].classe_rodada };
 }
 
